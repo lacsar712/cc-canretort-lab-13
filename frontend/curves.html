@@ -11,7 +11,7 @@
   <main class="can-main">
     <header class="can-head">
       <h1>杀菌釜曲线</h1>
-      <p class="muted">杀菌进行中禁改目标温度；曲线闭档后才可累计 F0</p>
+      <p class="muted">杀菌进行中禁改目标温度；曲线闭档后才可累计 F0；已出库批禁回杀菌中</p>
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
@@ -31,6 +31,26 @@
       </form>
     </section>
     <section class="card">
+      <h2>曲线详情 · 回釜选择</h2>
+      <form id="detail-form" class="row">
+        <label>曲线行 ID<input id="detail-id" type="text" placeholder="例如 42" /></label>
+        <button type="submit">看详情</button>
+        <button type="button" id="btn-revert" data-write-only>调度席回釜</button>
+      </form>
+      <div id="revert-banner" class="flash hidden"></div>
+      <pre id="detail-box" class="mono"></pre>
+    </section>
+    <section class="card">
+      <h2>出库完结戳（釜压快照）</h2>
+      <div class="row">
+        <label>装罐批号<input id="seal-batch" placeholder="例如 BATCH-勐海01" /></label>
+        <label>曲线号<input id="seal-curve" placeholder="例如 CV-勐海01" /></label>
+        <label>出釜压力<input id="seal-pressure" type="number" step="0.01" placeholder="0.12" /></label>
+        <button type="button" id="btn-seal" data-write-only>写入完结戳</button>
+      </div>
+      <p class="muted">完结戳一经写入拒回刷；回退台账只读出库完结集</p>
+    </section>
+    <section class="card">
       <h2>工序汇总</h2>
       <pre id="summary-box" class="mono"></pre>
       <p class="muted">主链：装罐批 → 排气封口 → 杀菌釜曲线 → F0累计 → 冷却减压 → 商检抽样 → 保温试验 → 出库合格单</p>
@@ -38,9 +58,10 @@
     <section class="card">
       <h2>杀菌釜联读</h2>
       <div class="row">
-        <label>装罐批号<input id="cross-batch" placeholder="例如 PILE-勐海03" /></label>
+        <label>装罐批号<input id="cross-batch" placeholder="例如 BATCH-勐海01" /></label>
         <button type="button" id="btn-cross">联读</button>
       </div>
+      <div id="revert-gate-box" class="flash hidden"></div>
       <pre id="cross-out" class="mono"></pre>
       <div id="readiness-box" class="muted" style="margin-top:10px"></div>
     </section>

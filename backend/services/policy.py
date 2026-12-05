@@ -18,12 +18,12 @@ ALLOWED_STATUS = {
 PAGE_HINTS = {
     "cans": "装罐草稿不得开排气封口。",
     "vents": "试排不得开杀菌曲线。",
-    "curves": "杀菌中禁改目标温度；未闭档不得计 F0。",
+    "curves": "杀菌中禁改目标温度；未闭档不得计 F0；已出库批禁回杀菌中。",
     "fzeros": "F0 未达禁开冷却减压。",
     "cools": "冷却未稳禁商检抽样。",
     "inspections": "商检未过禁开保温试验。",
     "incubations": "保温失败禁签发合格单。",
-    "certificates": "草稿合格单不得冒充已签发。",
+    "certificates": "草稿合格单不得冒充已签发；已签发出库旗只读。",
 }
 
 MIN_F0 = 12.0

@@ -6,6 +6,7 @@ from typing import Any
 
 from db import connect
 from services.retort_rules import readiness_from_snapshot
+from services.curve_svc import outbound_flags, revert_gate  # noqa: F401  联读复用同一出库旁证
 
 
 def _row(conn, sql: str, args: tuple = ()) -> Any:
@@ -45,7 +46,17 @@ def triage() -> dict[str, Any]:
         for row in conn.execute("SELECT * FROM vent_seal WHERE status='试排'").fetchall():
             hints.append({"kind": "试排", "ref": row["batch_no"], "text": "试排禁开杀菌曲线"})
         for row in conn.execute("SELECT * FROM retort_curve WHERE status='杀菌中'").fetchall():
-            hints.append({"kind": "杀菌中", "ref": row["batch_no"], "text": "杀菌进行中禁改目标温度工艺档"})
+            flags = outbound_flags(str(row["batch_no"]), conn=conn)
+            if flags["shipped"]:
+                hints.append(
+                    {
+                        "kind": "出库回釜禁",
+                        "ref": row["batch_no"],
+                        "text": "已出库批号曲线停在杀菌中，出库旗与曲线态分屏核对，禁回写",
+                    }
+                )
+            else:
+                hints.append({"kind": "杀菌中", "ref": row["batch_no"], "text": "杀菌进行中禁改目标温度工艺档"})
         for row in conn.execute("SELECT * FROM retort_curve WHERE status!='已闭档'").fetchall():
             if row["status"] == "杀菌中":
                 continue
@@ -60,8 +71,17 @@ def triage() -> dict[str, Any]:
             hints.append({"kind": "保温失败", "ref": row["batch_no"], "text": "保温失败禁签发合格单"})
         for row in conn.execute("SELECT * FROM out_cert WHERE status='草稿'").fetchall():
             hints.append({"kind": "草稿合格单", "ref": row["cert_no"], "text": "草稿合格单不得冒充已签发"})
+        # 曲线列表与合格单详情对读：已签发合格单的出库旗只读。
         for row in conn.execute("SELECT * FROM out_cert WHERE status='已签发'").fetchall():
-            hints.append({"kind": "已签发", "ref": row["cert_no"], "text": "已签发禁回改草稿合格单"})
+            curve = _row(
+                conn,
+                "SELECT * FROM retort_curve WHERE batch_no=? ORDER BY id DESC LIMIT 1",
+                (row["batch_no"],),
+            )
+            detail_text = "已签发禁回改草稿合格单"
+            if curve and str(curve["status"]) != "已闭档":
+                detail_text += f"；曲线{curve['curve_no']}停在{curve['status']}，出库旗与曲线态分屏只读"
+            hints.append({"kind": "已签发", "ref": row["cert_no"], "text": detail_text})
     return {"count": len(hints), "items": hints[:80]}
 
 

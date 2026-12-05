@@ -55,6 +55,32 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
     return item
 
 
+def outbound_flag(cert: dict[str, Any] | None) -> dict[str, Any]:
+    """合格单出库旗：已签发即出库完结，只读。"""
+    if not cert:
+        raise ValueError("记录不存在")
+    issued = str(cert.get("status") or "") == "已签发"
+    return {
+        "cert_no": cert.get("cert_no"),
+        "batch_no": cert.get("batch_no"),
+        "status": cert.get("status"),
+        "shipped": issued,
+        "readonly": issued,
+    }
+
+
+def details_bundle(cert: dict[str, Any] | None) -> dict[str, Any]:
+    if not cert:
+        raise ValueError("记录不存在")
+    cert = dict(cert)
+    cert["outbound_flag"] = outbound_flag(cert)
+    return cert
+
+
+def detail(item_id: int) -> dict[str, Any]:
+    return details_bundle(get_item(item_id))
+
+
 def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     if not status:
         raise ValueError("状态不能为空")
@@ -63,6 +89,8 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     old = get_item(item_id)
     if not old:
         raise ValueError("记录不存在")
+    if str(old.get("status") or "") == "已签发":
+        raise ValueError(f"合格单{old.get('cert_no')}已签发，出库旗只读，禁回改{status}")
     with connect() as conn:
         conn.execute(
             "UPDATE out_cert SET status=?, updated_at=? WHERE id=?",

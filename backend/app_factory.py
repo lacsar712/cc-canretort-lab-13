@@ -115,6 +115,12 @@ async def api_snapshot(request: web.Request) -> web.Response:
     return json_response(batch_gate.snapshot(batch_no))
 
 
+async def api_revert_gate(request: web.Request) -> web.Response:
+    require_login(request)
+    batch_no = request.rel_url.query.get("batch_no") or ""
+    return json_response(batch_gate.revert_gate(batch_no))
+
+
 async def api_triage(request: web.Request) -> web.Response:
     require_login(request)
     return json_response(batch_gate.triage())
@@ -184,6 +190,59 @@ def api_status_factory(slug: str):
     return _h
 
 
+def api_detail_factory(slug: str):
+    async def _h(request: web.Request):
+        require_login(request)
+        mod = API_MAP[slug]
+        from importlib import import_module
+
+        svc = import_module(f"services.{mod}")
+        item_id = int(request.match_info["item_id"])
+        try:
+            if hasattr(svc, "detail"):
+                item = svc.detail(item_id)
+            else:
+                item = svc.get_item(item_id)
+        except ValueError as e:
+            raise web.HTTPBadRequest(text=json.dumps({"error": str(e)}, ensure_ascii=False))
+        if not item:
+            raise web.HTTPNotFound(text=json.dumps({"error": "记录不存在"}, ensure_ascii=False))
+        return json_response({"item": item})
+
+    return _h
+
+
+async def api_curve_revert(request: web.Request) -> web.Response:
+    """调度席回釜：只挡已出库回退杀菌中。"""
+    u = require_write(request)
+    from services import curve_svc
+
+    item_id = int(request.match_info["item_id"])
+    try:
+        item = curve_svc.request_retort_return(item_id, u["username"])
+    except ValueError as e:
+        raise web.HTTPBadRequest(text=json.dumps({"error": str(e)}, ensure_ascii=False))
+    return json_response({"item": item})
+
+
+async def api_curve_seal_outbound(request: web.Request) -> web.Response:
+    """出库完结戳写入釜压快照表；已写拒回刷。"""
+    u = require_write(request)
+    from services import curve_svc
+
+    body = await read_json(request)
+    try:
+        row = curve_svc.seal_outbound(
+            str(body.get("batch_no") or ""),
+            str(body.get("curve_no") or ""),
+            float(body.get("seal_pressure") or 0),
+            u["username"],
+        )
+    except ValueError as e:
+        raise web.HTTPBadRequest(text=json.dumps({"error": str(e)}, ensure_ascii=False))
+    return json_response({"item": row})
+
+
 async def static_handler(request: web.Request) -> web.Response:
     rel = request.match_info.get("path", "")
     base = FRONTEND.resolve()
@@ -215,12 +274,16 @@ def create_app() -> web.Application:
     app.router.add_get("/api/me", api_me)
     app.router.add_get("/api/policy", api_policy)
     app.router.add_get("/api/gate/snapshot", api_snapshot)
+    app.router.add_get("/api/gate/revert", api_revert_gate)
     app.router.add_get("/api/gate/triage", api_triage)
     app.router.add_get("/api/gate/board", api_board)
+    app.router.add_post("/api/curves/{item_id}/revert", api_curve_revert)
+    app.router.add_post("/api/curves/seal-outbound", api_curve_seal_outbound)
     app.router.add_get("/static/{path:.*}", static_handler)
     for slug in API_MAP:
         app.router.add_get(f"/api/{slug}", api_list_factory(slug))
         app.router.add_get(f"/api/{slug}/summary", api_sum_factory(slug))
         app.router.add_post(f"/api/{slug}", api_create_factory(slug))
         app.router.add_post(f"/api/{slug}/{{item_id}}/status", api_status_factory(slug))
+        app.router.add_get(f"/api/{slug}/{{item_id}}", api_detail_factory(slug))
     return app

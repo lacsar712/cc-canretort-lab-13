@@ -2,6 +2,7 @@
 from __future__ import annotations
 import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -55,10 +56,24 @@ CREATE TABLE IF NOT EXISTS out_cert(
   cert_no TEXT NOT NULL, batch_no TEXT NOT NULL, f0_ref TEXT NOT NULL,
   status TEXT NOT NULL, note TEXT, actor TEXT, created_at TEXT, updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS retort_pressure_snapshot(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  batch_no TEXT NOT NULL, curve_no TEXT NOT NULL, seal_pressure REAL NOT NULL,
+  status TEXT NOT NULL, note TEXT, actor TEXT, created_at TEXT, updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS curve_ledger(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  batch_no TEXT NOT NULL, curve_no TEXT NOT NULL, kind TEXT NOT NULL,
+  status TEXT NOT NULL, note TEXT, actor TEXT, created_at TEXT, updated_at TEXT
+);
 CREATE TABLE IF NOT EXISTS audit_log(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   table_name TEXT, row_id INTEGER, action TEXT, detail TEXT, actor TEXT, created_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_curve_ledger_shadow
+  ON curve_ledger(batch_no, kind) WHERE status='归档';
+CREATE UNIQUE INDEX IF NOT EXISTS ux_snapshot_outbound
+  ON retort_pressure_snapshot(batch_no) WHERE status='出库完结';
 """
 
 
@@ -86,3 +101,27 @@ def audit(table: str, row_id: int, action: str, detail: str, actor: str) -> None
             (table, row_id, action, detail, actor, now_iso()),
         )
         conn.commit()
+
+def audit_conn(conn, table: str, row_id: int, action: str, detail: str, actor: str) -> None:
+    """在调用方事务内写审计，保证跨表联剔与审计同生同灭。"""
+    conn.execute(
+        "INSERT INTO audit_log(table_name, row_id, action, detail, actor, created_at) VALUES (?,?,?,?,?,?)",
+        (table, row_id, action, detail, actor, now_iso()),
+    )
+
+
+@contextmanager
+def transaction():
+    """BEGIN IMMEDIATE 单连接写事务：跨表联剔、抢同一窗回釜都在同一事务内完成。"""
+    conn = connect()
+    conn.isolation_level = None
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+    except BaseException:
+        conn.execute("ROLLBACK")
+        conn.close()
+        raise
+    else:
+        conn.execute("COMMIT")
+        conn.close()

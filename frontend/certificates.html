@@ -11,7 +11,7 @@
   <main class="can-main">
     <header class="can-head">
       <h1>出库合格单</h1>
-      <p class="muted">草稿合格单不得冒充已签发；已签发禁回改草稿</p>
+      <p class="muted">草稿合格单不得冒充已签发；已签发禁回改草稿；出库旗只读</p>
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
@@ -31,6 +31,15 @@
       </form>
     </section>
     <section class="card">
+      <h2>合格单详情 · 出库旗</h2>
+      <form id="detail-form" class="row">
+        <label>合格单行 ID<input id="detail-id" type="text" placeholder="例如 7" /></label>
+        <button type="submit">看详情</button>
+      </form>
+      <div id="flag-banner" class="flash hidden"></div>
+      <pre id="detail-box" class="mono"></pre>
+    </section>
+    <section class="card">
       <h2>工序汇总</h2>
       <pre id="summary-box" class="mono"></pre>
       <p class="muted">主链：装罐批 → 排气封口 → 杀菌釜曲线 → F0累计 → 冷却减压 → 商检抽样 → 保温试验 → 出库合格单</p>
@@ -38,9 +47,10 @@
     <section class="card">
       <h2>杀菌釜联读</h2>
       <div class="row">
-        <label>装罐批号<input id="cross-batch" placeholder="例如 PILE-勐海03" /></label>
+        <label>装罐批号<input id="cross-batch" placeholder="例如 BATCH-勐海01" /></label>
         <button type="button" id="btn-cross">联读</button>
       </div>
+      <div id="revert-gate-box" class="flash hidden"></div>
       <pre id="cross-out" class="mono"></pre>
       <div id="readiness-box" class="muted" style="margin-top:10px"></div>
     </section>
